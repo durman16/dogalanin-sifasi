@@ -14,10 +14,10 @@ if ! command -v ollama >/dev/null 2>&1; then
   exit 1
 fi
 
-# Ollama zaten çalışıyor mu? Değilse CORS izniyle başlat.
+# Ollama zaten çalışıyor mu? Değilse CORS + ağ izniyle başlat (telefon da erişebilsin).
 if ! curl -s http://localhost:11434/api/tags >/dev/null 2>&1; then
   echo "▶️  Ollama başlatılıyor (arka planda)..."
-  OLLAMA_ORIGINS="*" ollama serve >/tmp/ollama.log 2>&1 &
+  OLLAMA_HOST=0.0.0.0 OLLAMA_ORIGINS="*" ollama serve >/tmp/ollama.log 2>&1 &
   # Hazır olmasını bekle
   for i in $(seq 1 20); do
     curl -s http://localhost:11434/api/tags >/dev/null 2>&1 && break
@@ -32,8 +32,15 @@ if ! curl -s http://localhost:11434/api/tags | grep -q '"name"'; then
 fi
 
 PORT=8765
-echo "🌐 Sayfa açılıyor: http://localhost:$PORT"
+LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)
+
+echo "🌐 Bilgisayarda:  http://localhost:$PORT"
+if [ -n "$LAN_IP" ]; then
+  echo "📱 Telefonda (aynı Wi-Fi):  http://$LAN_IP:$PORT"
+  echo "   → Telefonda ⚙︎ ile sunucu adresini gir:  http://$LAN_IP:11434"
+fi
 open "http://localhost:$PORT"
 
 echo "✅ Hazır! Bu pencereyi kapatınca sunucu durur."
-python3 -m http.server "$PORT"
+# Ağa açık sun ki telefon da erişebilsin
+python3 -m http.server "$PORT" --bind 0.0.0.0

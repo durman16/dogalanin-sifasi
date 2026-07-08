@@ -2,8 +2,14 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Yerel AI Sohbet</title>
+  <meta name="theme-color" content="#171a21" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AI Sohbet" />
   <style>
     :root {
       --bg: #0f1115;
@@ -142,6 +148,7 @@
     <span class="dot" id="dot"></span>
     <h1>Yerel AI Sohbet</h1>
     <select id="model" title="Model seç"></select>
+    <button id="settingsBtn" title="Sunucu ayarı" style="background:var(--panel-2);color:var(--text);border:1px solid var(--border);padding:6px 10px;font-size:16px;">⚙︎</button>
   </header>
 
   <div class="banner" id="banner"></div>
@@ -159,7 +166,9 @@
   </form>
 
   <script>
-    const OLLAMA = "http://localhost:11434";
+    // Sunucu adresi: telefonda PC'nin IP'si olmalı (örn. http://192.168.1.42:11434)
+    // Bilgisayarda çalıştırıyorsan localhost yeterli.
+    let OLLAMA = localStorage.getItem("ollama_url") || "http://localhost:11434";
     const chat = document.getElementById("chat");
     const form = document.getElementById("form");
     const input = document.getElementById("input");
@@ -276,6 +285,27 @@
       input.style.height = "auto";
       input.style.height = Math.min(input.scrollHeight, 160) + "px";
     });
+
+    // Sunucu adresi ayarı (telefon için PC IP'si)
+    document.getElementById("settingsBtn").addEventListener("click", () => {
+      const url = prompt(
+        "Ollama sunucu adresi:\n\n" +
+        "• Bilgisayarda:  http://localhost:11434\n" +
+        "• Telefonda:  http://PC-IP:11434  (örn. http://192.168.1.42:11434)\n\n" +
+        "PC'nin IP'sini öğrenmek için PC'de Terminal:  ipconfig getifaddr en0",
+        OLLAMA
+      );
+      if (url && url.trim()) {
+        OLLAMA = url.trim().replace(/\/$/, "");
+        localStorage.setItem("ollama_url", OLLAMA);
+        loadModels();
+      }
+    });
+
+    // PWA: service worker kaydı
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
 
     loadModels();
     setInterval(loadModels, 8000); // bağlantıyı periyodik kontrol et
