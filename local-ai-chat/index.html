@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yerel AI Sohbet</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1e222b;
+      --border: #2a2f3a;
+      --text: #e6e8ec;
+      --muted: #8b93a1;
+      --accent: #4f8cff;
+      --accent-2: #3a6fd8;
+      --user-bubble: #2b3242;
+      --ai-bubble: #1b2029;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f5f6f8;
+        --panel: #ffffff;
+        --panel-2: #eef0f4;
+        --border: #dfe3ea;
+        --text: #1b1f27;
+        --muted: #6b7280;
+        --user-bubble: #e3ecff;
+        --ai-bubble: #f0f2f6;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #e0483d; flex-shrink: 0; }
+    .dot.on { background: #3ecf6b; }
+    header select {
+      margin-left: auto;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      max-width: 200px;
+    }
+    #status { font-size: 12px; color: var(--muted); }
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .msg {
+      max-width: min(760px, 88%);
+      padding: 12px 15px;
+      border-radius: 14px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      font-size: 15px;
+    }
+    .msg.user { align-self: flex-end; background: var(--user-bubble); border-bottom-right-radius: 4px; }
+    .msg.ai { align-self: flex-start; background: var(--ai-bubble); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg .role { font-size: 11px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .5px; }
+    .empty {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      max-width: 420px;
+    }
+    .empty h2 { color: var(--text); font-weight: 600; }
+    form {
+      display: flex;
+      gap: 10px;
+      padding: 14px 18px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    textarea {
+      flex: 1;
+      resize: none;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-family: inherit;
+      max-height: 160px;
+      line-height: 1.4;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 0 20px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    button:hover { background: var(--accent-2); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .cursor::after { content: "▋"; animation: blink 1s steps(2) infinite; color: var(--accent); }
+    @keyframes blink { 0%,50% { opacity: 1; } 50.01%,100% { opacity: 0; } }
+    .banner {
+      background: #4a2020;
+      color: #ffd7d3;
+      padding: 10px 18px;
+      font-size: 13px;
+      display: none;
+    }
+    .banner.show { display: block; }
+    .banner code { background: rgba(0,0,0,.3); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="dot" id="dot"></span>
+    <h1>Yerel AI Sohbet</h1>
+    <select id="model" title="Model seç"></select>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <div id="chat">
+    <div class="empty" id="empty">
+      <h2>Merhaba! 👋</h2>
+      <p>Aşağıya bir şeyler yazıp bana sor. Cevabı MacBook'unda çalışan yerel model üretir — internete gitmez.</p>
+    </div>
+  </div>
+
+  <form id="form">
+    <textarea id="input" placeholder="Bir soru yaz... (Enter = gönder, Shift+Enter = alt satır)" rows="1"></textarea>
+    <button type="submit" id="send">Gönder</button>
+  </form>
+
+  <script>
+    const OLLAMA = "http://localhost:11434";
+    const chat = document.getElementById("chat");
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+    const modelSel = document.getElementById("model");
+    const dot = document.getElementById("dot");
+    const banner = document.getElementById("banner");
+    const empty = document.getElementById("empty");
+
+    // Konuşma geçmişi (modele gönderilir)
+    const history = [
+      { role: "system", content: "Sen yardımsever, Türkçe konuşan bir yapay zeka asistanısın. Kısa ve net cevaplar ver." }
+    ];
+
+    function showBanner(html) { banner.innerHTML = html; banner.classList.add("show"); }
+    function hideBanner() { banner.classList.remove("show"); }
+
+    // Ollama çalışıyor mu + model listesi
+    async function loadModels() {
+      try {
+        const r = await fetch(OLLAMA + "/api/tags");
+        const data = await r.json();
+        dot.classList.add("on");
+        hideBanner();
+        modelSel.innerHTML = "";
+        if (!data.models || data.models.length === 0) {
+          showBanner('Hiç model bulunamadı. Terminalde bir model indir: <code>ollama pull qwen2.5:3b</code>');
+          return;
+        }
+        data.models.forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m.name;
+          opt.textContent = m.name;
+          modelSel.appendChild(opt);
+        });
+      } catch (e) {
+        dot.classList.remove("on");
+        showBanner('Ollama\'ya bağlanılamadı. Terminalde çalışıyor mu? <code>ollama serve</code> ile başlat. (CORS için: <code>OLLAMA_ORIGINS="*" ollama serve</code>)');
+      }
+    }
+
+    function addMsg(role, text) {
+      empty.style.display = "none";
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      const label = document.createElement("div");
+      label.className = "role";
+      label.textContent = role === "user" ? "Sen" : "AI";
+      const body = document.createElement("div");
+      body.textContent = text;
+      div.appendChild(label);
+      div.appendChild(body);
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return body;
+    }
+
+    async function ask(question) {
+      addMsg("user", question);
+      history.push({ role: "user", content: question });
+
+      const body = addMsg("ai", "");
+      body.parentElement.classList.add("cursor");
+      let answer = "";
+
+      try {
+        const resp = await fetch(OLLAMA + "/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: modelSel.value, messages: history, stream: true })
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop();
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const chunk = JSON.parse(line);
+            if (chunk.message && chunk.message.content) {
+              answer += chunk.message.content;
+              body.textContent = answer;
+              chat.scrollTop = chat.scrollHeight;
+            }
+          }
+        }
+        history.push({ role: "assistant", content: answer });
+      } catch (e) {
+        body.textContent = "⚠️ Hata: " + e.message + "\nOllama çalışıyor mu, model seçili mi kontrol et.";
+      } finally {
+        body.parentElement.classList.remove("cursor");
+      }
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = "";
+      input.style.height = "auto";
+      ask(q);
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+    });
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 160) + "px";
+    });
+
+    loadModels();
+    setInterval(loadModels, 8000); // bağlantıyı periyodik kontrol et
+  </script>
+</body>
+</html>
